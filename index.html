@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE Rebellious Man — Chapter 45 (3D RPG)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #07090f;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+    .glass {
+      background: rgba(10, 14, 24, 0.78);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .shockwave-ring {
+      pointer-events: none;
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 40px;
+      height: 40px;
+      margin-left: -20px;
+      margin-top: -20px;
+      border-radius: 9999px;
+      border: 3px solid rgba(56, 189, 248, 0.9);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.7);
+      transform: scale(0.2);
+      opacity: 0;
+      transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease-out;
+      z-index: 25;
+    }
+    .shockwave-ring.active {
+      transform: scale(12);
+      opacity: 1;
+    }
+    .damage-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, transparent 52%, rgba(220, 38, 38, 0.42) 100%);
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+      z-index: 15;
+    }
+    .damage-vignette.active { opacity: 1; }
+    .toast-msg {
+      animation: fadeSlide 2.6s forwards;
+    }
+    @keyframes fadeSlide {
+      0% { opacity: 0; transform: translateY(10px); }
+      15% { opacity: 1; transform: translateY(0); }
+      80% { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(-8px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Shockwave & Damage Overlays -->
+  <div id="shockwave-overlay" class="shockwave-ring"></div>
+  <div id="damage-overlay" class="damage-vignette"></div>
+
+  <!-- Top HUD -->
+  <div id="hud" class="hidden fixed inset-x-0 top-0 p-3 sm:p-4 pointer-events-none z-20 flex flex-wrap items-start justify-between gap-3">
+    <!-- Left: Player Stats -->
+    <div class="glass rounded-xl p-3 w-64 sm:w-72 pointer-events-auto">
+      <div class="flex items-center justify-between mb-1.5">
+        <div>
+          <div id="hud-class-name" class="text-sm font-bold text-amber-300">Zaphermilo</div>
+          <div class="text-[11px] text-slate-300">
+            Lv.<span id="hud-level">1</span> • Stage <span id="hud-stage">1</span>/100
+            <span id="hud-endless-badge" class="hidden ml-1 px-1.5 py-0.5 rounded bg-fuchsia-600/40 text-fuchsia-200 text-[10px] font-semibold">ENDLESS</span>
+          </div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Score</div>
+          <div id="hud-score" class="text-sm font-extrabold text-cyan-300">0</div>
+        </div>
+      </div>
+
+      <!-- HP -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>HP</span>
+          <span id="hud-hp-text">100/100</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-600 to-emerald-400 w-full transition-all duration-150"></div>
+        </div>
+      </div>
+
+      <!-- DP / Energy -->
+      <div class="mb-1.5">
+        <div class="flex justify-between text-[11px] text-slate-300 mb-0.5">
+          <span>DP / Shockwave</span>
+          <span id="hud-dp-text">100/100</span>
+        </div>
+        <div class="h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-dp-bar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-400 w-full transition-all duration-150"></div>
+        </div>
+      </div>
+
+      <!-- XP -->
+      <div>
+        <div class="flex justify-between text-[10px] text-slate-400 mb-0.5">
+          <span>XP • Combo <span id="hud-combo" class="text-amber-300 font-bold">0x</span></span>
+          <span id="hud-xp-text">0/100</span>
+        </div>
+        <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="hud-xp-bar" class="h-full bg-amber-400 w-0 transition-all duration-150"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Center: Boss Bar & Toast -->
+    <div class="flex-1 max-w-md mx-auto flex flex-col items-center gap-2">
+      <div id="boss-hud" class="hidden w-full glass rounded-xl px-4 py-2 border border-rose-500/40">
+        <div class="flex justify-between text-xs font-bold mb-1">
+          <span id="boss-name" class="text-rose-300">Nurmal — DP Constructor</span>
+          <span id="boss-hp-text" class="text-slate-200">1000/1000</span>
+        </div>
+        <div class="h-2.5 rounded-full bg-slate-900 overflow-hidden">
+          <div id="boss-hp-bar" class="h-full bg-gradient-to-r from-red-600 via-fuchsia-500 to-amber-400 w-full transition-all duration-150"></div>
+        </div>
+      </div>
+      <div id="toast-container" class="flex flex-col items-center gap-1"></div>
+    </div>
+
+    <!-- Right: Mini-map & Quick Actions -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="glass rounded-xl p-1.5">
+        <canvas id="minimap-canvas" width="128" height="128" class="rounded-lg block bg-slate-950/90"></canvas>
+        <div class="flex justify-between items-center text-[10px] text-slate-400 px-1 pt-1">
+          <span>Best: <strong id="hud-best" class="text-amber-300">0</strong></span>
+          <span id="hud-cam-mode" class="text-cyan-300">TPS [V]</span>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-1.5 justify-end">
+        <button id="btn-inventory" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Bag [I]</button>
+        <button id="btn-skills" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Skills [K]</button>
+        <button id="btn-quests" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Quests [Q]</button>
+        <button id="btn-audio" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Audio: ON</button>
+        <button id="btn-pause" class="glass hover:bg-slate-800/90 px-2.5 py-1.5 rounded-lg text-xs font-semibold">Pause [Esc]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <div id="bottom-hud" class="hidden fixed inset-x-0 bottom-3 px-3 pointer-events-none z-20 flex flex-col items-center gap-2">
+    <div id="npc-dialogue" class="hidden glass rounded-xl px-4 py-2.5 max-w-xl w-full pointer-events-auto border border-cyan-400/30">
+      <div class="flex items-center justify-between mb-1">
+        <span id="npc-speaker" class="text-xs font-bold text-cyan-300">Brethren Soldier</span>
+        <button id="btn-close-npc" class="text-[11px] text-slate-400 hover:text-white">Close</button>
+      </div>
+      <p id="npc-text" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+    </div>
+
+    <div class="glass rounded-2xl px-3 py-2 pointer-events-auto flex items-center gap-2 sm:gap-3 text-xs">
+      <button id="btn-atk" class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 font-semibold">Attack [LMB/J]</button>
+      <button id="btn-dash" class="px-3 py-1.5 rounded-lg bg-amber-600/80 hover:bg-amber-500 font-semibold">Dash [Shift]</button>
+      <button id="btn-shockwave" class="px-3 py-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 font-semibold flex items-center gap-1.5">
+        <span>Shockwave [Space]</span>
+        <span id="shockwave-cd" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-950/60">RDY</span>
+      </button>
+      <button id="btn-heal" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 font-semibold">Heal [H]</button>
+      <span class="hidden md:inline text-slate-400 pl-1">WASD Move • Mouse Look • V Cam • E Talk</span>
+    </div>
+  </div>
+
+  <!-- Start / Character Select Overlay -->
+  <div id="start-overlay" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md overflow-y-auto">
+    <div class="glass rounded-2xl max-w-3xl w-full p-6 sm:p-8 border border-slate-700/70">
+      <div class="flex flex-wrap items-start justify-between gap-4 mb-5">
+        <div>
+          <div class="text-xs uppercase tracking-widest text-amber-400 font-semibold">Chapter 45 • April 4, 2017 • Darathon Vergaya</div>
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight text-white mt-1">THE Rebellious Man</h1>
+          <p class="text-sm text-slate-300 mt-1">Brethren Battalion Rebellion • 3D Rigged Action RPG • Levels 1–100 & Endless Mode</p>
+        </div>
+        <div class="text-right glass rounded-xl px-3.5 py-2">
+          <div class="text-[10px] uppercase text-slate-400">Local High Score</div>
+          <div id="start-best-score" class="text-xl font-extrabold text-amber-300">0</div>
+          <div class="text-[10px] text-slate-400">Max Stage: <span id="start-best-stage" class="text-cyan-300">1</span></div>
+        </div>
+      </div>
+
+      <!-- Class Selection -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+        <button data-class="zaphermilo" class="class-card text-left p-4 rounded-xl border-2 border-amber-400 bg-amber-500/10 transition">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-amber-300">Zaphermilo</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-200">3-Star General</span>
+          </div>
+          <p class="text-xs text-slate-300 mt-1.5">Balanced Pentagon commander. High DEF & tactical Shockwave radius.</p>
+        </button>
+        <button data-class="titano" class="class-card text-left p-4 rounded-xl border border-slate-700 bg-slate-900/60 hover:border-cyan-400 transition">
+          <div class="flex justify-between items-center">
+            <span class="font-bold text-cyan-300">Titanus Vergara Park (Titano)</span>
+            <span class="text-[11px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-200">Martial Soldier</span>
+          </div>
+          <p class="text-xs text-slate-300 mt-1.5">The Last Rebellious Man. Higher ATK, faster combos & dash recovery.</p>
+        </button>
+      </div>
+
+      <!-- Rigging & Voice Info -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6 text-xs text-slate-300">
+        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5">
+          <div class="font-bold text-white mb-1">Articulated Rigging Architecture</div>
+          <p class="leading-relaxed text-slate-400">
+            Hierarchical Three.js humanoid rigs with Head/Jaw/Eyes, Neck/Shoulders, multi-segment Spine/Chest, Pelvis root, Upper/Lower Arms with twist segments, Hands, Thighs/Knees/Shins, and Feet/Toes driven by procedural breathing, stride IK-style ground raycasting, combat swings, and hit reactions.
+          </p>
+        </div>
+        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5">
+          <div class="font-bold text-white mb-1">Controls & Voice Synthesis</div>
+          <ul class="space-y-1 text-slate-400">
+            <li><strong class="text-slate-200">WASD</strong> Move • <strong class="text-slate-200">Mouse</strong> Look • <strong class="text-slate-200">Click / J</strong> Attack</li>
+            <li><strong class="text-slate-200">Space</strong> Shockwave AoE • <strong class="text-slate-200">Shift</strong> Dash • <strong class="text-slate-200">V</strong> TPS/FPS</li>
+            <li><strong class="text-slate-200">I</strong> Inventory • <strong class="text-slate-200">K</strong> Skills • <strong class="text-slate-200">Q</strong> Quests • <strong class="text-slate-200">E</strong> NPC</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+          <input id="chk-voice" type="checkbox" checked class="rounded accent-cyan-400" />
+          Enable Stylized AI / Dr. Doom Voice Lines
+        </label>
+        <button id="btn-start-game" class="px-6 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 text-slate-950 font-extrabold text-sm shadow-lg">
+          Enter Battalion Rebellion
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boss / Stage Victory Dialog -->
+  <div id="victory-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass rounded-2xl max-w-md w-full p-6 border border-amber-400/50 text-center">
+      <div class="text-xs uppercase tracking-widest text-amber-300 font-bold">Sector Cleared</div>
+      <h2 id="victory-title" class="text-2xl font-extrabold text-white mt-1">Boss Defeated!</h2>
+      <p id="victory-summary" class="text-sm text-slate-300 mt-2">
+        Humility and training prevailed over brain-drain pride.
+      </p>
+      <div class="grid grid-cols-2 gap-2 my-4 text-xs bg-slate-900/70 rounded-xl p-3">
+        <div>Stage: <strong id="vic-stage" class="text-cyan-300">1</strong>/100</div>
+        <div>Score: <strong id="vic-score" class="text-amber-300">0</strong></div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+        <button id="btn-next-level" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm">
+          Next Level
+        </button>
+        <button id="btn-endless-mode" class="flex-1 px-4 py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-sm">
+          Endless Game
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Defeat / Respawn Modal -->
+  <div id="defeat-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass rounded-2xl max-w-md w-full p-6 border border-rose-500/50 text-center">
+      <div class="text-xs uppercase tracking-widest text-rose-400 font-bold">Brain Drain & Trauma</div>
+      <h2 class="text-2xl font-extrabold text-white mt-1">Fallen in Combat</h2>
+      <p class="text-sm text-slate-300 mt-2">
+        Your high scores are preserved locally. Re-enter training and reclaim the Brethren.
+      </p>
+      <div class="flex gap-2.5 justify-center mt-5">
+        <button id="btn-retry-stage" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+          Retry Stage
+        </button>
+        <button id="btn-restart-all" class="px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm">
+          New Run
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side Drawer Modals (Inventory / Skills / Quests / Pause) -->
+  <div id="drawer-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass rounded-2xl max-w-xl w-full p-6 border border-slate-700 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="drawer-title" class="text-lg font-extrabold text-white">Menu</h3>
+        <button id="btn-close-drawer" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Close</button>
+      </div>
+      <div id="drawer-content" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. PERSISTENT STORAGE (High scores NEVER deleted on Level 100 reset)
+      // =========================================================================
+      const STORAGE_KEY = 'rebellious_man_ch45_highscores_v1';
+      function loadHighScores() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return { bestScore: 0, maxStage: 1, cyclesCompleted: 0, history: [] };
+          const parsed = JSON.parse(raw);
+          return {
+            bestScore: Number(parsed.bestScore) || 0,
+            maxStage: Number(parsed.maxStage) || 1,
+            cyclesCompleted: Number(parsed.cyclesCompleted) || 0,
+            history: Array.isArray(parsed.history) ? parsed.history.slice(0, 10) : []
+          };
+        } catch (err) {
+          return { bestScore: 0, maxStage: 1, cyclesCompleted: 0, history: [] };
+        }
+      }
+      let highScoreData = loadHighScores();
+      function saveHighScore(score, stage, note = '') {
+        try {
+          highScoreData.bestScore = Math.max(highScoreData.bestScore, Math.floor(score));
+          highScoreData.maxStage = Math.max(highScoreData.maxStage, Math.floor(stage));
+          if (note) {
+            highScoreData.history.unshift({
+              score: Math.floor(score),
+              stage: Math.floor(stage),
+              note,
+              date: new Date().toISOString().slice(0, 10)
+            });
+            highScoreData.history = highScoreData.history.slice(0, 10);
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(highScoreData));
+          updateHighScoreUI();
+        } catch (err) {
+          // Ignore storage quota issues
+        }
+      }
+      function updateHighScoreUI() {
+        document.getElementById('hud-best').textContent = highScoreData.bestScore;
+        document.getElementById('start-best-score').textContent = highScoreData.bestScore;
+        document.getElementById('start-best-stage').textContent = highScoreData.maxStage;
+      }
+      updateHighScoreUI();
+
+      // =========================================================================
+      // 2. AUDIO & SPEECH SYNTHESIS (Web Audio API + Stylized Dr. Doom / Asian AI)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+          this.voiceEnabled = true;
+          this.musicTimer = null;
+        }
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          this.startMusicLoop();
+        }
+        toggle() {
+          this.enabled = !this.enabled;
+          document.getElementById('btn-audio').textContent = `Audio: ${this.enabled ? 'ON' : 'OFF'}`;
+          if (!this.enabled) this.stopMusicLoop();
+          else this.startMusicLoop();
+        }
+        tone(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
+          if (!this.enabled || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain).connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur);
+        }
+        footstep(surface = 'stone') {
+          const base = surface === 'metal' ? 170 : 110;
+          this.tone(base + Math.random() * 25, 0.06, 'triangle', 0.04, 48);
+        }
+        attack() {
+          this.tone(240, 0.12, 'sawtooth', 0.07, 75);
+        }
+        hit() {
+          this.tone(140, 0.09, 'square', 0.06, 52);
+        }
+        shockwave() {
+          this.tone(110, 0.55, 'sawtooth', 0.16, 26);
+          this.tone(440, 0.35, 'sine', 0.09, 90);
+        }
+        victory() {
+          [440, 554.37, 659.25, 880].forEach((f, i) => {
+            setTimeout(() => this.tone(f, 0.25, 'triangle', 0.08), i * 95);
+          });
+        }
+        startMusicLoop() {
+          if (this.musicTimer || !this.enabled) return;
+          const notes = [110, 110, 130.81, 98, 146.83, 110, 87.31, 98];
+          let idx = 0;
+          this.musicTimer = setInterval(() => {
+            if (!this.enabled || state.paused || state.mode !== 'playing') return;
+            this.tone(notes[idx % notes.length], 0.32, 'sine', 0.025);
+            idx++;
+          }, 480);
+        }
+        stopMusicLoop() {
+          if (this.musicTimer) {
+            clearInterval(this.musicTimer);
+            this.musicTimer = null;
+          }
+        }
+        speak(line, persona = 'doom') {
+          if (!this.enabled || !this.voiceEnabled || !('speechSynthesis' in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(line);
+            const voices = window.speechSynthesis.getVoices() || [];
+            const asianOrEn = voices.find(v => /zh|ja|ko|en/i.test(v.lang)) || voices[0];
+            if (asianOrEn) utter.voice = asianOrEn;
+            if (persona === 'doom') {
+              utter.pitch = 0.52;
+              utter.rate = 0.88;
+              utter.volume = 0.9;
+            } else if (persona === 'asian-ai') {
+              utter.pitch = 1.18;
+              utter.rate = 1.05;
+              utter.volume = 0.85;
+            } else {
+              utter.pitch = 0.85;
+              utter.rate = 0.98;
+              utter.volume = 0.85;
+            }
+            window.speechSynthesis.speak(utter);
+          } catch (err) {
+            // Safe fallback if speechSynthesis blocked
+          }
+        }
+      }
+      const sfx = new SoundEngine();
+
+      // =========================================================================
+      // 3. GAME STATE, INVENTORY, QUESTS & SKILL TREE
+      // =========================================================================
+      const state = {
+        mode: 'menu', // menu | playing | paused | victory | defeat
+        paused: false,
+        classId: 'zaphermilo',
+        cameraMode: 'tps', // tps | fps
+        stage: 1,
+        maxStage: 100,
+        endless: false,
+        score: 0,
+        combo: 0,
+        comboTimer: 0,
+        hitstop: 0,
+        shockwaveCooldown: 0,
+        dashCooldown: 0,
+        attackCooldown: 0,
+        player: {
+          level: 1,
+          xp: 0,
+          xpToNext: 100,
+          hp: 140,
+          maxHp: 140,
+          dp: 100,
+          maxDp: 100,
+          atk: 26,
+          def: 12,
+          spd: 11.5,
+          skillPoints: 1,
+          skills: { offense: 1, defense: 1, shockwave: 1, vitality: 1 },
+          yaw: 0,
+          pitch: 0.14,
+          velY: 0,
+          grounded: true,
+          stepDist: 0,
+          swingAnim: 0,
+          hurtFlash: 0
+        },
+        equipment: {
+          weapon: 'Pentagon Saber',
+          armor: 'Brethren Plate',
+          core: 'Humility Reactor'
+        },
+        inventory: [
+          { id: 'medkit', name: 'Battalion Medkit', qty: 4, desc: 'Restores 55 HP' },
+          { id: 'dp_cell', name: 'DP Stabilizer', qty: 3, desc: 'Restores 60 DP & cools Shockwave' },
+          { id: 'saber_mk2', name: 'Titano Blade Mk.II', qty: 1, desc: '+10 ATK (Equip)', equipSlot: 'weapon', bonusAtk: 10 },
+          { id: 'aegis_mk2', name: 'Titan Aegis Armor', qty: 1, desc: '+8 DEF (Equip)', equipSlot: 'armor', bonusDef: 8 }
+        ],
+        quests: [
+          { id: 'q1', title: 'Defeat the Seductive Robot', desc: 'Stop Dr. Morgan II in the Brethren sector.', done: false, progress: 0, target: 1 },
+          { id: 'q2', title: 'Check Nurmal’s Brain Drain', desc: 'Defeat Nurmal or clear Stage 2+.', done: false, progress: 0, target: 1 },
+          { id: 'q3', title: 'Shockwave Mastery', desc: 'Hit 5 enemies with Spacebar Shockwave.', done: false, progress: 0, target: 5 }
+        ]
+      };
+
+      function toast(msg) {
+        const box = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'toast-msg glass rounded-lg px-3.5 py-1.5 text-xs font-semibold text-amber-200 border border-amber-400/30';
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => el.remove(), 2600);
+      }
+
+      // =========================================================================
+      // 4. THREE.JS 3D WORLD, RAYCAST TERRAIN & ARTICULATED RIGGED HUMANOIDS
+      // =========================================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x090d16);
+      scene.fog = new THREE.FogExp2(0x090d16, 0.015);
+
+      const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
+
+      // Lighting
+      const hemi = new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.9);
+      scene.add(hemi);
+      const dirLight = new THREE.DirectionalLight(0xfff1d6, 1.5);
+      dirLight.position.set(28, 45, 22);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 140;
+      const d = 55;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // Terrain / Ground height function (raycast-style analytic surface)
+      const ARENA_RADIUS = 56;
+      function getGroundHeight(x, z) {
+        const r = Math.hypot(x, z);
+        if (r < 8) return 0;
+        const undulation = Math.sin(x * 0.09) * Math.cos(z * 0.09) * 0.9;
+        const rim = Math.max(0, (r - 36) * 0.06);
+        return Math.max(-0.4, undulation * Math.min(1, (r - 8) / 18) + rim);
+      }
+
+      // Build Ground Mesh
+      const groundGeo = new THREE.PlaneGeometry(140, 140, 72, 72);
+      groundGeo.rotateX(-Math.PI / 2);
+      const posAttr = groundGeo.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        const x = posAttr.getX(i);
+        const z = posAttr.getZ(i);
+        posAttr.setY(i, getGroundHeight(x, z));
+      }
+      groundGeo.computeVertexNormals();
+      const groundMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.85,
+        metalness: 0.15
+      });
+      const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+      groundMesh.receiveShadow = true;
+      scene.add(groundMesh);
+
+      // Brethren Ruins / Pillars / Pentagon Perimeter
+      const envGroup = new THREE.Group();
+      scene.add(envGroup);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7, metalness: 0.3 });
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2;
+        const dist = 42 + (i % 2) * 5;
+        const px = Math.cos(angle) * dist;
+        const pz = Math.sin(angle) * dist;
+        const h = 6 + (i % 3) * 4;
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3.2), pillarMat);
+        pillar.position.set(px, getGroundHeight(px, pz) + h * 0.5 - 0.5, pz);
+        pillar.castShadow = true;
+        pillar.receiveShadow = true;
+        envGroup.add(pillar);
+      }
+
+      // Articulated Humanoid Rig Builder (Head/Jaw/Eyes, Neck/Shoulders, Spine/Chest, Pelvis, Twist Arms, Hands, Legs/Knees/Feet)
+      function createArticulatedRig(palette) {
+        const root = new THREE.Group();
+
+        const skinMat = new THREE.MeshStandardMaterial({
+          color: palette.skin,
+          roughness: 0.55,
+          metalness: 0.05,
+          emissive: palette.emissive || 0x000000,
+          emissiveIntensity: 0.18
+        });
+        const armorMat = new THREE.MeshStandardMaterial({
+          color: palette.armor,
+          roughness: 0.35,
+          metalness: 0.65
+        });
+        const accentMat = new THREE.MeshStandardMaterial({
+          color: palette.accent,
+          roughness: 0.3,
+          metalness: 0.7
+        });
+
+        // 4. Pelvis / Hips (Root bone)
+        const hips = new THREE.Group();
+        hips.position.y = 1.05;
+        root.add(hips);
+        const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.36), armorMat);
+        pelvisMesh.castShadow = true;
+        hips.add(pelvisMesh);
+
+        // 3. Spine / Thorax / UpperChest
+        const spine = new THREE.Group();
+        spine.position.y = 0.14;
+        hips.add(spine);
+        const chest = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.58, 0.42), armorMat);
+        chest.position.y = 0.3;
+        chest.castShadow = true;
+        spine.add(chest);
+
+        // 1. Neck & Head + Jaw + Eyes
+        const neck = new THREE.Group();
+        neck.position.y = 0.62;
+        spine.add(neck);
+        const head = new THREE.Group();
+        head.position.y = 0.2;
+        neck.add(head);
+        const cranium = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.4, 0.38), skinMat);
+        cranium.castShadow = true;
+        head.add(cranium);
+
+        const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.32), skinMat);
+        jaw.position.set(0, -0.18, 0.03);
+        head.add(jaw);
+
+        const eyeGeo = new THREE.BoxGeometry(0.07, 0.05, 0.05);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: palette.eye || 0x38bdf8 });
+        const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+        leftEye.position.set(-0.1, 0.04, 0.19);
+        const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+        rightEye.position.set(0.1, 0.04, 0.19);
+        head.add(leftEye, rightEye);
+
+        // 2 & 5. Arms + Twist Segments + Hands
+        function makeArm(side) {
+          const sign = side === 'L' ? -1 : 1;
+          const shoulder = new THREE.Group();
+          shoulder.position.set(sign * 0.44, 0.52, 0);
+          spine.add(shoulder);
+
+          const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.32), accentMat);
+          pauldron.castShadow = true;
+          shoulder.add(pauldron);
+
+          const upperTwist = new THREE.Group();
+          shoulder.add(upperTwist);
+          const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.42, 0.18), armorMat);
+          upperArm.position.y = -0.24;
+          upperArm.castShadow = true;
+          upperTwist.add(upperArm);
+
+          const elbow = new THREE.Group();
+          elbow.position.y = -0.46;
+          upperTwist.add(elbow);
+
+          const forearmTwist = new THREE.Group();
+          elbow.add(forearmTwist);
+          const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.16), skinMat);
+          lowerArm.position.y = -0.22;
+          lowerArm.castShadow = true;
+          forearmTwist.add(lowerArm);
+
+          const hand = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.15), accentMat);
+          hand.position.y = -0.46;
+          forearmTwist.add(hand);
+
+          return { shoulder, upperTwist, elbow, forearmTwist, hand };
+        }
+        const leftArm = makeArm('L');
+        const rightArm = makeArm('R');
+
+        // Blade / Weapon on Right Hand
+        const blade = new THREE.Mesh(
+          new THREE.BoxGeometry(0.08, 1.05, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: palette.accent, emissiveIntensity: 0.35, metalness: 0.9, roughness: 0.2 })
+        );
+        blade.position.set(0, -0.55, 0.35);
+        blade.rotation.x = Math.PI * 0.42;
+        rightArm.hand.add(blade);
+
+        // 6 & 7. Legs + Knees + Feet/Toes
+        function makeLeg(side) {
+          const sign = side === 'L' ? -1 : 1;
+          const hip = new THREE.Group();
+          hip.position.set(sign * 0.18, -0.1, 0);
+          hips.add(hip);
+
+          const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, 0.24), armorMat);
+          thigh.position.y = -0.24;
+          thigh.castShadow = true;
+          hip.add(thigh);
+
+          const knee = new THREE.Group();
+          knee.position.y = -0.48;
+          hip.add(knee);
+
+          const shin = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.44, 0.22), skinMat);
+          shin.position.y = -0.23;
+          shin.castShadow = true;
+          knee.add(shin);
+
+          const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.13, 0.34), accentMat);
+          foot.position.set(0, -0.46, 0.06);
+          foot.castShadow = true;
+          knee.add(foot);
+
+          return { hip, knee, foot };
+        }
+        const leftLeg = makeLeg('L');
+        const rightLeg = makeLeg('R');
+
+        return {
+          root, hips, spine, neck, head, jaw,
+          leftArm, rightArm, leftLeg, rightLeg,
+          materials: [skinMat, armorMat, accentMat]
+        };
+      }
+
+      function animateRig(rig, time, speedRatio, swingRatio, hurtRatio) {
+        // Breathing idle + spine twist
+        const breath = Math.sin(time * 3.1) * 0.04;
+        rig.spine.rotation.x = breath;
+        rig.spine.rotation.y = Math.sin(time * 1.4) * 0.06;
+        rig.neck.rotation.y = Math.sin(time * 1.9) * 0.08;
+        rig.jaw.rotation.x = Math.max(0, Math.sin(time * 5.2)) * 0.14;
+
+        // Locomotion cycle
+        const stride = Math.sin(time * 10.5) * speedRatio;
+        rig.leftLeg.hip.rotation.x = stride * 0.72;
+        rig.rightLeg.hip.rotation.x = -stride * 0.72;
+        rig.leftLeg.knee.rotation.x = Math.max(0, -stride) * 0.65;
+        rig.rightLeg.knee.rotation.x = Math.max(0, stride) * 0.65;
+
+        rig.leftArm.shoulder.rotation.x = -stride * 0.55;
+        rig.rightArm.shoulder.rotation.x = stride * 0.55;
+        rig.leftArm.upperTwist.rotation.y = stride * 0.25;
+        rig.rightArm.forearmTwist.rotation.y = -stride * 0.2;
+
+        // Clavicle auto-lift during swing
+        const swingLift = Math.sin(swingRatio * Math.PI);
+        rig.rightArm.shoulder.rotation.x -= swingLift * 1.8;
+        rig.rightArm.shoulder.rotation.z = -swingLift * 0.7;
+        rig.leftArm.shoulder.rotation.z = swingLift * 0.35;
+
+        // Hit reaction
+        rig.hips.rotation.x = -hurtRatio * 0.25;
+        rig.materials.forEach(m => {
+          if (m.emissive) m.emissive.setHex(hurtRatio > 0.1 ? 0xff2244 : 0x000000);
+        });
+      }
+
+      // Create Player Rig
+      let playerRig = createArticulatedRig({
+        skin: 0xe2b49a,
+        armor: 0x1d4ed8,
+        accent: 0xfbbf24,
+        eye: 0x38bdf8
+      });
+      scene.add(playerRig.root);
+
+      // NPCs (Brethren Soldiers in Arena)
+      const npcs = [];
+      function spawnNPCs() {
+        npcs.forEach(n => scene.remove(n.rig.root));
+        npcs.length = 0;
+        const defs = [
+          { name: 'Brethren Sergeant', x: -7, z: -6, line: 'Stay humble, Commander! Even without Nurmal, Battalion Rebellion holds the line.' },
+          { name: 'Pentagon Analyst', x: 8, z: -7, line: 'Dr. Morgan II’s Seductive Robot lacks combat training, and Nurmal’s DP brain-drain is fatal.' }
+        ];
+        defs.forEach(d => {
+          const rig = createArticulatedRig({ skin: 0xd9a88c, armor: 0x334155, accent: 0x22d3ee, eye: 0x4ade80 });
+          rig.root.position.set(d.x, getGroundHeight(d.x, d.z), d.z);
+          scene.add(rig.root);
+          npcs.push({ ...d, rig });
+        });
+      }
+      spawnNPCs();
+
+      // Enemies & Bosses
+      const enemies = [];
+      function clearEnemies() {
+        enemies.forEach(e => scene.remove(e.rig.root));
+        enemies.length = 0;
+      }
+
+      function spawnStageEnemies(stage, endless) {
+        clearEnemies();
+        const scale = 1 + (stage - 1) * 0.18 + (endless ? 0.5 : 0);
+        const count = Math.min(18, 3 + Math.floor(stage * 0.45) + (endless ? 3 : 0));
+
+        // Spawn regular Battalion/Rogue enemies
+        for (let i = 0; i < count; i++) {
+          const ang = (i / count) * Math.PI * 2;
+          const dist = 16 + (i % 3) * 7;
+          const x = Math.cos(ang) * dist;
+          const z = Math.sin(ang) * dist;
+          const rig = createArticulatedRig({
+            skin: 0x94a3b8,
+            armor: 0x475569,
+            accent: 0xf97316,
+            eye: 0xfb7185
+          });
+          rig.root.position.set(x, getGroundHeight(x, z), z);
+          scene.add(rig.root);
+          const hp = Math.round(65 * scale);
+          enemies.push({
+            name: 'Rogue Soldier',
+            isBoss: false,
+            rig,
+            hp,
+            maxHp: hp,
+            atk: Math.round(10 * scale),
+            spd: 4.5 + Math.min(3.5, stage * 0.04),
+            hurtFlash: 0,
+            attackTimer: Math.random() * 1.5
+          });
+        }
+
+        // Bosses per story arc
+        const isNurmalStage = stage % 2 === 0 || stage >= 5;
+        const bossName = isNurmalStage
+          ? `Nurmal — DP Rebellious Man (Lv.${stage})`
+          : `Dr. Morgan II & Seductive Robot (Lv.${stage})`;
+        const bossRig = createArticulatedRig({
+          skin: isNurmalStage ? 0x6b21a8 : 0x64748b,
+          armor: isNurmalStage ? 0x1e1b4b : 0x881337,
+          accent: isNurmalStage ? 0xe879f9 : 0xf43f5e,
+          eye: 0xff0055
+        });
+        bossRig.root.scale.setScalar(1.45);
+        bossRig.root.position.set(0, getGroundHeight(0, -24), -24);
+        scene.add(bossRig.root);
+        const bossHp = Math.round(420 * scale);
+        enemies.push({
+          name: bossName,
+          isBoss: true,
+          bossType: isNurmalStage ? 'nurmal' : 'morgan',
+          rig: bossRig,
+          hp: bossHp,
+          maxHp: bossHp,
+          atk: Math.round(22 * scale),
+          spd: 5.4 + Math.min(3.2, stage * 0.03),
+          hurtFlash: 0,
+          attackTimer: 1.4
+        });
+
+        sfx.speak(
+          isNurmalStage
+            ? 'I am Nurmal! Dopamine reactant makes me immortal!'
+            : 'Dr. Morgan II commands the Seductive Robot! Witness total ruin!',
+          'doom'
+        );
+      }
+
+      // =========================================================================
+      // 5. COMBAT, SHOCKWAVE (SPACEBAR), QUESTS & PROGRESSION
+      // =========================================================================
+      function getTotalAtk() {
+        const equipBonus = state.equipment.weapon === 'Titano Blade Mk.II' ? 10 : 0;
+        const skillBonus = (state.player.skills.offense - 1) * 6;
+        return state.player.atk + equipBonus + skillBonus;
+      }
+      function getTotalDef() {
+        const equipBonus = state.equipment.armor === 'Titan Aegis Armor' ? 8 : 0;
+        const skillBonus = (state.player.skills.defense - 1) * 4;
+        return state.player.def + equipBonus + skillBonus;
+      }
+
+      function performAttack() {
+        if (state.mode !== 'playing' || state.attackCooldown > 0) return;
+        state.attackCooldown = state.classId === 'titano' ? 0.34 : 0.44;
+        state.player.swingAnim = 1;
+        sfx.attack();
+
+        const forward = new THREE.Vector3(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw));
+        const pPos = playerRig.root.position;
+        const dmg = getTotalAtk() * (1 + state.combo * 0.06);
+
+        let hitAny = false;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const toE = new THREE.Vector3().subVectors(e.rig.root.position, pPos);
+          toE.y = 0;
+          const dist = toE.length();
+          if (dist < 5.2) {
+            toE.normalize();
+            if (forward.dot(toE) > 0.1 || dist < 2.3) {
+              damageEnemy(i, dmg);
+              hitAny = true;
+            }
+          }
+        }
+        if (hitAny) {
+          state.combo++;
+          state.comboTimer = 3.2;
+          state.hitstop = 0.04;
+          sfx.hit();
+        }
+      }
+
+      function performShockwave() {
+        if (state.mode !== 'playing') return;
+        if (state.shockwaveCooldown > 0 || state.player.dp < 35) {
+          toast('Shockwave recharging or low DP!');
+          return;
+        }
+        state.player.dp -= 35;
+        const cdBase = Math.max(2.2, 5.5 - (state.player.skills.shockwave - 1) * 0.6);
+        state.shockwaveCooldown = cdBase;
+        sfx.shockwave();
+
+        // Visual ring overlay
+        const ring = document.getElementById('shockwave-overlay');
+        ring.classList.remove('active');
+        void ring.offsetWidth;
+        ring.classList.add('active');
+
+        const radius = 15 + (state.player.skills.shockwave - 1) * 2.5;
+        const dmg = getTotalAtk() * (2.6 + state.player.skills.shockwave * 0.55);
+        const pPos = playerRig.root.position;
+
+        let hits = 0;
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const dist = e.rig.root.position.distanceTo(pPos);
+          if (dist <= radius) {
+            damageEnemy(i, dmg);
+            // Knockback
+            const push = new THREE.Vector3().subVectors(e.rig.root.position, pPos).setY(0).normalize();
+            e.rig.root.position.addScaledVector(push, 4.2);
+            hits++;
+          }
+        }
+        if (hits > 0) {
+          const q3 = state.quests.find(q => q.id === 'q3');
+          if (q3 && !q3.done) {
+            q3.progress = Math.min(q3.target, q3.progress + hits);
+            if (q3.progress >= q3.target) {
+              q3.done = true;
+              toast('Quest Complete: Shockwave Mastery!');
+            }
+          }
+          toast(`Shockwave blasted ${hits} targets!`);
+        }
+      }
+
+      function damageEnemy(index, amount) {
+        const e = enemies[index];
+        if (!e) return;
+        e.hp -= amount;
+        e.hurtFlash = 1;
+        state.score += Math.round(amount * 0.5);
+        saveHighScore(state.score, state.stage);
+
+        if (e.hp <= 0) {
+          scene.remove(e.rig.root);
+          enemies.splice(index, 1);
+          state.score += e.isBoss ? 1200 * state.stage : 180 * state.stage;
+          gainXP(e.isBoss ? 140 : 35);
+          saveHighScore(state.score, state.stage);
+
+          if (e.isBoss) {
+            if (e.bossType === 'morgan') {
+              const q1 = state.quests.find(q => q.id === 'q1');
+              if (q1) q1.done = true;
+            } else {
+              const q2 = state.quests.find(q => q.id === 'q2');
+              if (q2) q2.done = true;
+            }
+            sfx.victory();
+            sfx.speak('The boss falls! Humility and training triumph!', 'asian-ai');
+            openVictoryModal(e.name);
+          }
+        }
+      }
+
+      function gainXP(amount) {
+        const p = state.player;
+        p.xp += amount;
+        while (p.xp >= p.xpToNext) {
+          p.xp -= p.xpToNext;
+          p.level++;
+          p.xpToNext = Math.round(p.xpToNext * 1.25);
+          p.skillPoints++;
+          p.maxHp += 20;
+          p.hp = p.maxHp;
+          p.dp = p.maxDp;
+          toast(`Level Up! Now Lv.${p.level} (+1 Skill Point)`);
+        }
+      }
+
+      function openVictoryModal(defeatedLabel) {
+        state.mode = 'victory';
+        if (document.pointerLockElement) document.exitPointerLock();
+        document.getElementById('victory-title').textContent = `${defeatedLabel} Defeated!`;
+        document.getElementById('victory-summary').textContent =
+          state.stage >= state.maxStage
+            ? 'Level 100 conquered! Starting a new cycle preserves all local high scores.'
+            : 'Choose Next Level to advance or Endless Game for relentless scaling waves.';
+        document.getElementById('vic-stage').textContent = state.stage;
+        document.getElementById('vic-score').textContent = state.score;
+        document.getElementById('victory-modal').classList.remove('hidden');
+      }
+
+      function advanceStage(endless) {
+        document.getElementById('victory-modal').classList.add('hidden');
+        if (endless) {
+          state.endless = true;
+          state.stage = Math.min(state.maxStage, state.stage + 1);
+          document.getElementById('hud-endless-badge').classList.remove('hidden');
+        } else {
+          if (state.stage >= state.maxStage) {
+            highScoreData.cyclesCompleted++;
+            saveHighScore(state.score, state.stage, 'Completed Level 100 Cycle');
+            state.stage = 1;
+            state.endless = false;
+            state.score = 0;
+            state.player.hp = state.player.maxHp;
+            document.getElementById('hud-endless-badge').classList.add('hidden');
+            toast('Cycle Complete! New game started — High Scores preserved.');
+          } else {
+            state.stage++;
+          }
+        }
+        playerRig.root.position.set(0, getGroundHeight(0, 8), 8);
+        spawnStageEnemies(state.stage, state.endless);
+        state.mode = 'playing';
+      }
+
+      // =========================================================================
+      // 6. INPUTS, CAMERA (TPS/FPS), DRAWERS & UI BINDINGS
+      // =========================================================================
+      const keys = {};
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        keys[k] = true;
+        if (state.mode !== 'playing' && k !== 'escape') return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          performShockwave();
+        } else if (k === 'j') {
+          performAttack();
+        } else if (k === 'shift' && state.dashCooldown <= 0 && state.mode === 'playing') {
+          state.dashCooldown = 1.1;
+          const dir = new THREE.Vector3(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw));
+          playerRig.root.position.addScaledVector(dir, 6.2);
+          sfx.tone(520, 0.14, 'sine', 0.06, 220);
+        } else if (k === 'v') {
+          state.cameraMode = state.cameraMode === 'tps' ? 'fps' : 'tps';
+          document.getElementById('hud-cam-mode').textContent = `${state.cameraMode.toUpperCase()} [V]`;
+        } else if (k === 'h') {
+          useItem('medkit');
+        } else if (k === 'e') {
+          interactNPC();
+        } else if (k === 'i') {
+          openDrawer('inventory');
+        } else if (k === 'k') {
+          openDrawer('skills');
+        } else if (k === 'q') {
+          openDrawer('quests');
+        } else if (k === 'escape') {
+          const drawer = document.getElementById('drawer-modal');
+          if (!drawer.classList.contains('hidden')) {
+            closeDrawer();
+          } else if (state.mode === 'playing') {
+            state.paused = true;
+            state.mode = 'paused';
+            if (document.pointerLockElement) document.exitPointerLock();
+            openDrawer('pause');
+          }
+        }
+      });
+      window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+      canvas.addEventListener('mousedown', (e) => {
+        if (state.mode !== 'playing') return;
+        if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+          try { canvas.requestPointerLock(); } catch (err) {}
+        }
+        if (e.button === 0) performAttack();
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (state.mode !== 'playing') return;
+        if (document.pointerLockElement === canvas) {
+          state.player.yaw -= e.movementX * 0.0032;
+          state.player.pitch = Math.max(-0.55, Math.min(0.85, state.player.pitch + e.movementY * 0.0026));
+        }
+      });
+
+      function interactNPC() {
+        const pPos = playerRig.root.position;
+        const near = npcs.find(n => n.rig.root.position.distanceTo(pPos) < 7.5);
+        if (!near) {
+          toast('Move closer to a Brethren NPC to talk.');
+          return;
+        }
+        document.getElementById('npc-speaker').textContent = near.name;
+        document.getElementById('npc-text').textContent = near.line;
+        document.getElementById('npc-dialogue').classList.remove('hidden');
+        sfx.speak(near.line, 'asian-ai');
+      }
+
+      function useItem(id) {
+        const item = state.inventory.find(x => x.id === id);
+        if (!item || item.qty <= 0) return toast('Item unavailable.');
+        if (id === 'medkit') {
+          state.player.hp = Math.min(state.player.maxHp, state.player.hp + 55);
+          item.qty--;
+          toast('Restored 55 HP.');
+        } else if (id === 'dp_cell') {
+          state.player.dp = Math.min(state.player.maxDp, state.player.dp + 60);
+          state.shockwaveCooldown = 0;
+          item.qty--;
+          toast('DP Stabilized & Shockwave ready!');
+        }
+      }
+
+      function openDrawer(tab) {
+        state.paused = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+        const modal = document.getElementById('drawer-modal');
+        const title = document.getElementById('drawer-title');
+        const content = document.getElementById('drawer-content');
+        content.innerHTML = '';
+
+        if (tab === 'inventory') {
+          title.textContent = `Inventory & Equipment (ATK ${getTotalAtk()} • DEF ${getTotalDef()})`;
+          state.inventory.forEach(it => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-800';
+            const btnLabel = it.equipSlot ? (state.equipment[it.equipSlot] === it.name ? 'Equipped' : 'Equip') : 'Use';
+            row.innerHTML = `<div><div class="font-bold text-white">${it.name} <span class="text-cyan-300">x${it.qty}</span></div><div class="text-xs text-slate-400">${it.desc}</div></div>`;
+            const btn = document.createElement('button');
+            btn.className = 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs';
+            btn.textContent = btnLabel;
+            btn.onclick = () => {
+              if (it.equipSlot) {
+                state.equipment[it.equipSlot] = it.name;
+                toast(`Equipped ${it.name}`);
+              } else {
+                useItem(it.id);
+              }
+              openDrawer('inventory');
+            };
+            row.appendChild(btn);
+            content.appendChild(row);
+          });
+        } else if (tab === 'skills') {
+          title.textContent = `Skill Tree (Points: ${state.player.skillPoints})`;
+          ['offense', 'defense', 'shockwave', 'vitality'].forEach(key => {
+            const lv = state.player.skills[key];
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between p-3 rounded-xl bg-slate-900/70 border border-slate-800';
+            row.innerHTML = `<div><div class="font-bold capitalize text-white">${key} — Lv.${lv}</div><div class="text-xs text-slate-400">Enhances ${key} scaling.</div></div>`;
+            const btn = document.createElement('button');
+            btn.disabled = state.player.skillPoints <= 0;
+            btn.className = 'px-3 py-1.5 rounded-lg bg-cyan-500 disabled:bg-slate-700 text-slate-950 disabled:text-slate-400 font-bold text-xs';
+            btn.textContent = '+ Upgrade';
+            btn.onclick = () => {
+              if (state.player.skillPoints <= 0) return;
+              state.player.skillPoints--;
+              state.player.skills[key]++;
+              if (key === 'vitality') { state.player.maxHp += 30; state.player.hp = state.player.maxHp; }
+              openDrawer('skills');
+            };
+            row.appendChild(btn);
+            content.appendChild(row);
+          });
+        } else if (tab === 'quests') {
+          title.textContent = 'Main & Side Quests';
+          state.quests.forEach(q => {
+            const row = document.createElement('div');
+            row.className = 'p-3 rounded-xl bg-slate-900/70 border border-slate-800';
+            row.innerHTML = `<div class="flex justify-between font-bold ${q.done ? 'text-emerald-400' : 'text-amber-300'}"><span>${q.title}</span><span>${q.done ? 'DONE' : `${q.progress}/${q.target}`}</span></div><div class="text-xs text-slate-400 mt-1">${q.desc}</div>`;
+            content.appendChild(row);
+          });
+        } else {
+          title.textContent = 'Game Paused & High Scores';
+          const histHtml = highScoreData.history.length
+            ? highScoreData.history.map(h => `<div class="text-xs text-slate-300">• ${h.date}: ${h.score} pts (Stage ${h.stage}) ${h.note}</div>`).join('')
+            : '<div class="text-xs text-slate-400">No completed cycles yet.</div>';
+          content.innerHTML = `
+            <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+              <div class="font-bold text-amber-300">Permanent Local High Scores</div>
+              <div class="text-xs">Best Score: <strong>${highScoreData.bestScore}</strong> • Max Stage: <strong>${highScoreData.maxStage}</strong> • Cycles: <strong>${highScoreData.cyclesCompleted}</strong></div>
+              ${histHtml}
+            </div>
+            <div class="flex gap-2">
+              <button id="drawer-resume" class="flex-1 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold">Resume</button>
+              <button id="drawer-menu" class="px-4 py-2 rounded-xl bg-slate-700 text-white font-bold">Main Menu</button>
+            </div>
+          `;
+          setTimeout(() => {
+            document.getElementById('drawer-resume')?.addEventListener('click', closeDrawer);
+            document.getElementById('drawer-menu')?.addEventListener('click', () => {
+              closeDrawer();
+              state.mode = 'menu';
+              document.getElementById('hud').classList.add('hidden');
+              document.getElementById('bottom-hud').classList.add('hidden');
+              document.getElementById('start-overlay').classList.remove('hidden');
+            });
+          }, 0);
+        }
+        modal.classList.remove('hidden');
+      }
+
+      function closeDrawer() {
+        document.getElementById('drawer-modal').classList.add('hidden');
+        state.paused = false;
+        if (state.mode === 'paused') state.mode = 'playing';
+      }
+
+      // Class card selection
+      document.querySelectorAll('.class-card').forEach(card => {
+        card.addEventListener('click', () => {
+          document.querySelectorAll('.class-card').forEach(c => {
+            c.classList.remove('border-amber-400', 'bg-amber-500/10', 'border-cyan-400', 'bg-cyan-500/10');
+            c.classList.add('border-slate-700', 'bg-slate-900/60');
+          });
+          state.classId = card.dataset.class;
+          card.classList.remove('border-slate-700', 'bg-slate-900/60');
+          card.classList.add('border-amber-400', 'bg-amber-500/10');
+        });
+      });
+
+      document.getElementById('btn-start-game').addEventListener('click', () => {
+        sfx.voiceEnabled = document.getElementById('chk-voice').checked;
+        sfx.unlock();
+        if (state.classId === 'titano') {
+          state.player.atk = 33;
+          state.player.def = 10;
+          state.player.spd = 12.8;
+          document.getElementById('hud-class-name').textContent = 'Titanus Vergara Park (Titano)';
+        } else {
+          state.player.atk = 26;
+          state.player.def = 15;
+          state.player.spd = 11.4;
+          document.getElementById('hud-class-name').textContent = 'Zaphermilo (3-Star General)';
+        }
+        state.player.hp = state.player.maxHp;
+        state.player.dp = state.player.maxDp;
+        state.stage = 1;
+        state.endless = false;
+        state.score = 0;
+        playerRig.root.position.set(0, getGroundHeight(0, 8), 8);
+        spawnStageEnemies(state.stage, false);
+        document.getElementById('start-overlay').classList.add('hidden');
+        document.getElementById('hud').classList.remove('hidden');
+        document.getElementById('bottom-hud').classList.remove('hidden');
+        state.paused = false;
+        state.mode = 'playing';
+        toast('Battalion Rebellion deployed! Press SPACE for Shockwave.');
+      });
+
+      document.getElementById('btn-next-level').addEventListener('click', () => advanceStage(false));
+      document.getElementById('btn-endless-mode').addEventListener('click', () => advanceStage(true));
+      document.getElementById('btn-retry-stage').addEventListener('click', () => {
+        document.getElementById('defeat-modal').classList.add('hidden');
+        state.player.hp = state.player.maxHp;
+        state.player.dp = state.player.maxDp;
+        playerRig.root.position.set(0, getGroundHeight(0, 8), 8);
+        spawnStageEnemies(state.stage, state.endless);
+        state.mode = 'playing';
+      });
+      document.getElementById('btn-restart-all').addEventListener('click', () => {
+        document.getElementById('defeat-modal').classList.add('hidden');
+        document.getElementById('start-overlay').classList.remove('hidden');
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('bottom-hud').classList.add('hidden');
+        state.mode = 'menu';
+      });
+
+      document.getElementById('btn-atk').addEventListener('click', performAttack);
+      document.getElementById('btn-dash').addEventListener('click', () => {
+        if (state.dashCooldown <= 0 && state.mode === 'playing') {
+          state.dashCooldown = 1.1;
+          const dir = new THREE.Vector3(Math.sin(state.player.yaw), 0, Math.cos(state.player.yaw));
+          playerRig.root.position.addScaledVector(dir, 6.2);
+        }
+      });
+      document.getElementById('btn-shockwave').addEventListener('click', performShockwave);
+      document.getElementById('btn-heal').addEventListener('click', () => useItem('medkit'));
+      document.getElementById('btn-inventory').addEventListener('click', () => openDrawer('inventory'));
+      document.getElementById('btn-skills').addEventListener('click', () => openDrawer('skills'));
+      document.getElementById('btn-quests').addEventListener('click', () => openDrawer('quests'));
+      document.getElementById('btn-audio').addEventListener('click', () => { sfx.unlock(); sfx.toggle(); });
+      document.getElementById('btn-pause').addEventListener('click', () => { state.mode = 'paused'; openDrawer('pause'); });
+      document.getElementById('btn-close-drawer').addEventListener('click', closeDrawer);
+      document.getElementById('btn-close-npc').addEventListener('click', () => document.getElementById('npc-dialogue').classList.add('hidden'));
+
+      // =========================================================================
+      // 7. MINI-MAP, HUD SYNC & MAIN LOOP
+      // =========================================================================
+      const miniCanvas = document.getElementById('minimap-canvas');
+      const miniCtx = miniCanvas.getContext('2d');
+
+      function drawMinimap() {
+        miniCtx.clearRect(0, 0, 128, 128);
+        miniCtx.strokeStyle = 'rgba(148,163,184,0.25)';
+        miniCtx.beginPath();
+        miniCtx.arc(64, 64, 56, 0, Math.PI * 2);
+        miniCtx.stroke();
+
+        const scale = 56 / ARENA_RADIUS;
+        const pPos = playerRig.root.position;
+
+        npcs.forEach(n => {
+          miniCtx.fillStyle = '#38bdf8';
+          miniCtx.fillRect(64 + n.rig.root.position.x * scale - 2, 64 + n.rig.root.position.z * scale - 2, 4, 4);
+        });
+        enemies.forEach(e => {
+          miniCtx.fillStyle = e.isBoss ? '#f43f5e' : '#fb923c';
+          const r = e.isBoss ? 4.5 : 2.8;
+          miniCtx.beginPath();
+          miniCtx.arc(64 + e.rig.root.position.x * scale, 64 + e.rig.root.position.z * scale, r, 0, Math.PI * 2);
+          miniCtx.fill();
+        });
+        miniCtx.fillStyle = '#4ade80';
+        miniCtx.beginPath();
+        miniCtx.arc(64 + pPos.x * scale, 64 + pPos.z * scale, 4, 0, Math.PI * 2);
+        miniCtx.fill();
+      }
+
+      function syncHUD() {
+        const p = state.player;
+        document.getElementById('hud-level').textContent = p.level;
+        document.getElementById('hud-stage').textContent = state.stage;
+        document.getElementById('hud-score').textContent = state.score;
+        document.getElementById('hud-combo').textContent = `${state.combo}x`;
+        document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}`;
+        document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;
+        document.getElementById('hud-dp-text').textContent = `${Math.floor(p.dp)}/${p.maxDp}`;
+        document.getElementById('hud-dp-bar').style.width = `${(p.dp / p.maxDp) * 100}%`;
+        document.getElementById('hud-xp-text').textContent = `${p.xp}/${p.xpToNext}`;
+        document.getElementById('hud-xp-bar').style.width = `${(p.xp / p.xpToNext) * 100}%`;
+        document.getElementById('shockwave-cd').textContent = state.shockwaveCooldown > 0 ? `${state.shockwaveCooldown.toFixed(1)}s` : 'RDY';
+
+        const boss = enemies.find(e => e.isBoss);
+        const bossHud = document.getElementById('boss-hud');
+        if (boss) {
+          bossHud.classList.remove('hidden');
+          document.getElementById('boss-name').textContent = boss.name;
+          document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.ceil(boss.hp))}/${boss.maxHp}`;
+          document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        } else {
+          bossHud.classList.add('hidden');
+        }
+      }
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      let lastTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const elapsed = now * 0.001;
+
+        if (state.mode === 'playing' && !state.paused) {
+          if (state.hitstop > 0) {
+            state.hitstop -= dt;
+          } else {
+            const p = state.player;
+            p.dp = Math.min(p.maxDp, p.dp + dt * 9);
+            state.shockwaveCooldown = Math.max(0, state.shockwaveCooldown - dt);
+            state.dashCooldown = Math.max(0, state.dashCooldown - dt);
+            state.attackCooldown = Math.max(0, state.attackCooldown - dt);
+            p.swingAnim = Math.max(0, p.swingAnim - dt * 3.8);
+            p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3.5);
+            if (state.comboTimer > 0) {
+              state.comboTimer -= dt;
+              if (state.comboTimer <= 0) state.combo = 0;
+            }
+
+            // Movement vector
+            let moveF = 0, moveR = 0;
+            if (keys['w']) moveF += 1;
+            if (keys['s']) moveF -= 1;
+            if (keys['d']) moveR += 1;
+            if (keys['a']) moveR -= 1;
+
+            // ArrowLeft turns LEFT (+yaw), ArrowRight turns RIGHT (-yaw)
+            const turnSpeed = 2.4;
+            if (keys['arrowleft']) p.yaw += turnSpeed * dt;
+            if (keys['arrowright']) p.yaw -= turnSpeed * dt;
+
+            const forward = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
+            // Character's right-hand side: D strafes right, A strafes left
+            const right = new THREE.Vector3(-Math.cos(p.yaw), 0, Math.sin(p.yaw));
+            const moveVec = new THREE.Vector3().addScaledVector(forward, moveF).addScaledVector(right, moveR);
+            const speedRatio = moveVec.lengthSq() > 0.01 ? 1 : 0;
+            if (speedRatio > 0) {
+              moveVec.normalize();
+              const step = p.spd * dt;
+              playerRig.root.position.addScaledVector(moveVec, step);
+              p.stepDist += step;
+              if (p.stepDist > 3.1) {
+                p.stepDist = 0;
+                sfx.footstep(state.stage % 2 === 0 ? 'metal' : 'stone');
+              }
+            }
+
+            // Arena bounds & ground raycast height
+            const pos = playerRig.root.position;
+            const distFromCenter = Math.hypot(pos.x, pos.z);
+            if (distFromCenter > ARENA_RADIUS) {
+              pos.x = (pos.x / distFromCenter) * ARENA_RADIUS;
+              pos.z = (pos.z / distFromCenter) * ARENA_RADIUS;
+            }
+            pos.y = getGroundHeight(pos.x, pos.z);
+            playerRig.root.rotation.y = p.yaw;
+
+            animateRig(playerRig, elapsed * 3.2, speedRatio, p.swingAnim, p.hurtFlash);
+
+            // Enemy AI
+            for (let i = 0; i < enemies.length; i++) {
+              const e = enemies[i];
+              e.hurtFlash = Math.max(0, e.hurtFlash - dt * 3.5);
+              const toP = new THREE.Vector3().subVectors(pos, e.rig.root.position);
+              toP.y = 0;
+              const dist = toP.length();
+              let eSpeed = 0;
+              if (dist > 2.4) {
+                toP.normalize();
+                e.rig.root.position.addScaledVector(toP, e.spd * dt);
+                eSpeed = 0.85;
+              }
+              const ePos = e.rig.root.position;
+              ePos.y = getGroundHeight(ePos.x, ePos.z) * (e.isBoss ? 1 : 1);
+              e.rig.root.lookAt(pos.x, ePos.y, pos.z);
+
+              e.attackTimer -= dt;
+              if (dist < (e.isBoss ? 4.2 : 2.8) && e.attackTimer <= 0) {
+                e.attackTimer = e.isBoss ? 1.35 : 1.9;
+                const mitigated = Math.max(3, e.atk - getTotalDef() * 0.45);
+                p.hp -= mitigated;
+                p.hurtFlash = 1;
+                const vig = document.getElementById('damage-overlay');
+                vig.classList.add('active');
+                setTimeout(() => vig.classList.remove('active'), 180);
+                sfx.hit();
+
+                if (p.hp <= 0) {
+                  state.mode = 'defeat';
+                  if (document.pointerLockElement) document.exitPointerLock();
+                  document.getElementById('defeat-modal').classList.remove('hidden');
+                  break;
+                }
+              }
+              animateRig(e.rig, elapsed * 3.0 + i, eSpeed, 0, e.hurtFlash);
+            }
+
+            // NPC idle
+            npcs.forEach((n, idx) => animateRig(n.rig, elapsed * 2.2 + idx, 0, 0, 0));
+
+            // Camera (TPS / FPS)
+            if (state.cameraMode === 'fps') {
+              camera.position.set(pos.x, pos.y + 1.85, pos.z);
+              const target = new THREE.Vector3(
+                pos.x + Math.sin(p.yaw) * 12,
+                pos.y + 1.85 - Math.sin(p.pitch) * 10,
+                pos.z + Math.cos(p.yaw) * 12
+              );
+              camera.lookAt(target);
+              playerRig.root.visible = false;
+            } else {
+              playerRig.root.visible = true;
+              const camDist = 8.5;
+              const cx = pos.x - Math.sin(p.yaw) * camDist;
+              const cz = pos.z - Math.cos(p.yaw) * camDist;
+              const cy = Math.max(getGroundHeight(cx, cz) + 1.6, pos.y + 3.4 + p.pitch * 3.5);
+              camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.16);
+              camera.lookAt(pos.x, pos.y + 1.75, pos.z);
+            }
+
+            drawMinimap();
+            syncHUD();
+          }
+        } else {
+          // Gentle menu orbit camera
+          camera.position.set(Math.sin(elapsed * 0.25) * 24, 12, Math.cos(elapsed * 0.25) * 24);
+          camera.lookAt(0, 2, 0);
+        }
+
+        renderer.render(scene, camera);
+      }
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
